@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Dasbor Admin Udjo Ecoland</title>
+<script src="config.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#5a2e0e;--bg:#fff4cf;--g:#3fa34d;--o:#ff9f1c}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Baloo 2','Trebuchet MS',sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:20px 14px 60px}h1{margin:.2em 0;font-size:26px}h2{font-size:19px;margin:1.3em 0 .4em}
+.card{background:#fff;border:3px solid #fff;border-radius:18px;box-shadow:0 4px 12px rgba(90,46,14,.15);padding:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat b{display:block;font-size:32px;line-height:1}.stat span{font-size:14px;opacity:.8}
+button{font:800 16px 'Baloo 2';border:3px solid #fff;border-radius:24px;padding:6px 16px;cursor:pointer;color:var(--ink);background:linear-gradient(#ffd23f,var(--o));box-shadow:0 4px 0 #c46a00}
+button.g{background:linear-gradient(#d8f5b5,#9ad87a);box-shadow:0 4px 0 #5b9a45}button:disabled{opacity:.5}button.on{outline:3px solid var(--ink)}
+input{font:600 17px 'Baloo 2';padding:8px 14px;border-radius:20px;border:3px solid #e8c36a;width:100%;max-width:300px}
+.bar{height:34px;border-radius:17px;background:#f3e6b8;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;transition:width .8s;color:#fff;font-weight:800;padding:4px 14px;white-space:nowrap}
+.tw{overflow:auto;max-height:440px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid #f0e2b0;text-align:left;vertical-align:top}th{position:sticky;top:0;background:#fff7d6}td.c{min-width:220px;white-space:pre-wrap;word-break:break-word}
+.err{color:#b3261e;font-weight:800;min-height:1.4em}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.q{border-left:6px solid var(--o);background:#fffaf0;padding:8px 12px;margin:8px 0;border-radius:10px;white-space:pre-wrap;word-break:break-word}.q small{display:block;opacity:.65}
+</style></head><body><div class="wrap">
+<h1>Dasbor Admin &mdash; Umpan Balik Edukasi Pengelolaan Sampah Maggot</h1>
+<div id="login" class="card"><p>Masuk dengan akun admin Udjo Ecoland.</p><div class="row"><input id="em" type="email" autocomplete="username" placeholder="Email admin"><input id="pw" type="password" autocomplete="current-password" placeholder="Kata sandi"><button id="go">Masuk</button></div><p class="err" id="e1"></p></div>
+<div id="dash" hidden>
+ <div class="row"><button id="rf" class="g">Segarkan Data</button><button id="csv">Unduh Data CSV</button><button id="out" class="g">Keluar</button></div>
+ <p class="err" id="e2"></p>
+ <div class="grid">
+  <div class="card stat"><b id="t">0</b><span>Total Tanggapan</span></div>
+  <div class="card stat"><b id="s1">0</b><span>Jawaban "Seru"</span></div>
+  <div class="card stat"><b id="s2">0</b><span>Jawaban "Sulit"</span></div>
+  <div class="card stat"><b id="p1">0%</b><span>Persentase "Seru"</span></div>
+  <div class="card stat"><b id="p2">0%</b><span>Persentase "Sulit"</span></div></div>
+ <h2>Grafik</h2><div class="card"><div class="bar"><i id="b1" style="background:var(--g);width:0"></i></div><div class="bar"><i id="b2" style="background:var(--o);width:0"></i></div><small>Hijau = Seru, Oranye = Sulit</small></div>
+ <h2>Penjelasan Siswa yang Memilih "Sulit" <small id="qn"></small></h2><div class="card" id="ql"></div>
+ <h2>Data Tanggapan <small id="cnt"></small></h2>
+ <div class="row" style="margin-bottom:8px"><span>Filter:</span><button data-f="Semua" class="on">Semua</button><button data-f="Seru" class="g">Seru</button><button data-f="Sulit" class="g">Sulit</button></div>
+ <div class="card tw"><table><thead><tr><th>#</th><th>Tanggal &amp; Waktu (WIB)</th><th>Kategori</th><th>Penjelasan</th></tr></thead><tbody id="tb"></tbody></table></div>
+ <p><small>CSV berisi seluruh data (tanpa filter) dan ringkasan di bagian bawah. <a href="#" id="plain">CSV tanpa baris "sep=" (untuk R/Python/SPSS)</a></small></p>
+</div></div>
+<script>
+const $=i=>document.getElementById(i);const C=window.APP_CONFIG||{};let TOK=null,ROWS=[],FILTER='Semua';
+const base=(C.SUPABASE_URL||'').replace(/\/+$/,'');
+const cfgOk=()=>base&&C.SUPABASE_ANON_KEY&&!/ISI_/.test(base+C.SUPABASE_ANON_KEY);
+const hd=t=>{const h={apikey:C.SUPABASE_ANON_KEY,'Content-Type':'application/json'};if(t)h.Authorization='Bearer '+t;return h};
+async function signIn(email,pw){const r=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',headers:hd(),body:JSON.stringify({email,password:pw})});if(!r.ok)throw new Error('auth');return (await r.json()).access_token}
+async function checkAdmin(){const r=await fetch(base+'/rest/v1/rpc/is_admin',{method:'POST',headers:hd(TOK),body:'{}'});return r.ok&&(await r.json())===true}
+async function loadRows(){const rows=[];for(let off=0;off<100000;off+=1000){const r=await fetch(`${base}/rest/v1/student_feedback?select=id,category,comment,submitted_at,game_version&order=submitted_at.desc,id.desc&limit=1000&offset=${off}`,{headers:hd(TOK)});if(r.status===401||r.status===403)throw new Error('auth');if(!r.ok)throw new Error('db');const p=await r.json();rows.push(...p);if(p.length<1000)break}return rows}
+const pct=(n,t)=>t?Math.round(n/t*1000)/10:0;
+function stats(rows){const seru=rows.filter(x=>x.category==='Seru').length,sulit=rows.filter(x=>x.category==='Sulit').length,total=rows.length;return{total,seru,sulit,pctSeru:pct(seru,total),pctSulit:pct(sulit,total)}}
+const wib=iso=>new Date(iso).toLocaleString('sv-SE',{timeZone:'Asia/Jakarta'});
+const wibId=iso=>new Date(iso).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'});
+// Cegah "CSV injection": teks siswa yang diawali = + - @ dianggap teks biasa oleh Excel.
+const esc=v=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function buildCsv(rows,plain){const s=stats(rows),L=[];if(!plain)L.push('sep=,');L.push('id_tanggapan,kategori,penjelasan,waktu_kirim_utc,waktu_kirim_wib,versi_game');
+ rows.forEach(r=>L.push([r.id,r.category,r.comment,r.submitted_at,wib(r.submitted_at),r.game_version].map(esc).join(',')));
+ L.push('','RINGKASAN','Total Tanggapan,'+s.total,'Total Seru,'+s.seru,'Total Sulit,'+s.sulit,'Persentase Seru (%),'+s.pctSeru.toFixed(1),'Persentase Sulit (%),'+s.pctSulit.toFixed(1));return '\uFEFF'+L.join('\r\n')+'\r\n'}
+function render(){
+ const s=stats(ROWS);$('t').textContent=s.total;$('s1').textContent=s.seru;$('s2').textContent=s.sulit;$('p1').textContent=s.pctSeru.toFixed(1)+'%';$('p2').textContent=s.pctSulit.toFixed(1)+'%';
+ $('b1').style.width=s.pctSeru+'%';$('b1').textContent=s.pctSeru?'Seru '+s.pctSeru.toFixed(1)+'%':'';$('b2').style.width=s.pctSulit+'%';$('b2').textContent=s.pctSulit?'Sulit '+s.pctSulit.toFixed(1)+'%':'';
+ const q=ROWS.filter(x=>x.category==='Sulit'&&x.comment);$('qn').textContent='('+q.length+')';const ql=$('ql');ql.textContent='';
+ if(!q.length)ql.textContent='Belum ada penjelasan.';q.slice(0,200).forEach(x=>{const d=document.createElement('div');d.className='q';d.textContent=x.comment;const m=document.createElement('small');m.textContent=wibId(x.submitted_at);d.appendChild(m);ql.appendChild(d)});
+ const list=ROWS.filter(x=>FILTER==='Semua'||x.category===FILTER);const tb=$('tb');tb.textContent='';const shown=list.slice(0,500);
+ shown.forEach((x,i)=>{const tr=document.createElement('tr');[list.length-i,wibId(x.submitted_at),x.category,x.comment||'-'].forEach((v,j)=>{const td=document.createElement('td');if(j===3)td.className='c';td.textContent=v;tr.appendChild(td)});tb.appendChild(tr)});
+ $('cnt').textContent='(menampilkan '+shown.length+' dari '+list.length+' data'+(FILTER==='Semua'?'':' "'+FILTER+'"')+')';
+ document.querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',b.dataset.f===FILTER))}
+async function load(){
+ $('e2').textContent='';
+ try{ROWS=await loadRows()}catch(e){if(e.message==='auth'){TOK=null;$('login').hidden=false;$('dash').hidden=true;$('e1').textContent='Sesi berakhir. Silakan masuk lagi.'}else $('e2').textContent='Data belum bisa dimuat. Periksa koneksi dan konfigurasi Supabase.';return false}
+ render();$('login').hidden=true;$('dash').hidden=false;return true}
+function dl(plain){const b=new Blob([buildCsv(ROWS,plain)],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='umpan-balik-maggot-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('go').onclick=async()=>{$('e1').textContent='';if(!cfgOk()){$('e1').textContent='config.js belum diisi.';return}
+ $('go').disabled=true;try{TOK=await signIn($('em').value.trim(),$('pw').value)}catch(e){TOK=null;$('e1').textContent='Email atau kata sandi salah.';$('go').disabled=false;return}
+ let adm=false;try{adm=await checkAdmin()}catch(e){}
+ if(!adm){TOK=null;$('e1').textContent='Akun ini tidak terdaftar sebagai admin.'}else await load();$('go').disabled=false};
+$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+$('rf').onclick=load;$('csv').onclick=()=>dl(false);$('plain').onclick=e=>{e.preventDefault();dl(true)};
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{FILTER=b.dataset.f;render()});
+$('out').onclick=()=>{TOK=null;ROWS=[];$('dash').hidden=true;$('login').hidden=false;$('pw').value=''};
+</script></body></html>
